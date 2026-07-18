@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Carian Maklumat Murid</title>
+    <!-- Load Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght=300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Load FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Load PapaParse to read CSV files easily -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* slate-100 */
+        }
+        
+        /* Custom scrollbar for the table */
+        .table-container::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+
+        /* Loading animation */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #3b82f6; /* blue-500 */
+            width: 40px;
+            height: 40px;
+            -webkit-animation: spin 1s linear infinite; /* Safari */
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col relative">
+
+    <header class="bg-blue-600 text-white shadow-md w-full z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <!-- KOTAK PUTIH UNTUK LOGO SEKOLAH (Menggunakan link Google Drive CDN yang dijamin berfungsi) -->
+                <div class="flex-shrink-0 h-16 w-16 md:h-20 md:w-20 bg-white p-1.5 rounded-xl shadow-md flex items-center justify-center border border-slate-100/10">
+                    <img src="https://lh3.googleusercontent.com/d/19sMt_aOnM9FAUTpgTXhHCEtubvbUx2Wr" 
+                         onerror="this.onerror=null; this.src='images.png';"
+                         alt="Logo S.K. Taman Bukit Maluri" 
+                         class="w-full h-full object-contain" 
+                         style="image-rendering: high-quality; -webkit-transform: translateZ(0);">
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-3xl font-bold tracking-tight">Portal Carian Senarai Nama Murid</h1>
+                    <p class="text-blue-100 text-sm md:text-base font-medium mt-1">S.K. Taman Bukit Maluri K.L</p>
+                </div>
+            </div>
+            <div class="hidden md:block">
+                <span id="versionBadge" class="bg-blue-500 text-white text-xs px-3 py-1 rounded-full border border-blue-400 shadow-inner select-none">V1.0</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Action Cards: Upload & Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8" id="dashboardCardsContainer">
+            
+            <!-- Upload Data Card (HIDDEN BY DEFAULT - ADMIN ONLY) -->
+            <div id="adminPanel" class="hidden bg-white rounded-xl shadow-sm border-2 border-dashed border-blue-300 p-6 flex flex-col justify-center transition hover:shadow-md relative overflow-hidden">
+                <div class="absolute top-0 right-0 flex items-center bg-blue-500 rounded-bl-lg overflow-hidden z-10">
+                    <span class="text-white text-[10px] px-2 py-1 font-bold tracking-widest uppercase">Admin Mode</span>
+                    <button id="btnLockAdmin" class="bg-blue-600 hover:bg-red-500 text-white text-[10px] px-2 py-1 font-bold transition flex items-center gap-1 border-l border-blue-400 cursor-pointer" title="Kunci Semula Panel">
+                        <i class="fa-solid fa-lock"></i> Kunci
+                    </button>
+                </div>
+                <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2 mt-1">Sumber Data (Live Sync)</h2>
+                <div class="flex flex-col space-y-2">
+                    <input type="text" id="csvUrlInput" class="block w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder-slate-400" placeholder="Tampal link Publish to Web (CSV) di sini...">
+                    
+                    <button id="btnLoadUrl" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition shadow-sm flex items-center justify-center gap-2 text-sm">
+                        <i class="fa-solid fa-cloud-arrow-down"></i> Segerak (Sync) Data
+                    </button>
+                    
+                    <div class="text-center mt-1">
+                        <span class="text-xs text-slate-400">Atau </span>
+                        <label for="csvFileInput" class="text-xs text-blue-500 hover:text-blue-700 cursor-pointer underline font-medium">
+                            muat naik fail CSV manual
+                        </label>
+                        <input type="file" id="csvFileInput" accept=".csv" class="hidden">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Total Students Stat Card -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center justify-between transition hover:shadow-md h-full">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">Jumlah Murid</h2>
+                    <p class="text-3xl font-bold text-slate-800" id="totalStudentsCount">0</p>
+                </div>
+                <div class="bg-green-100 text-green-600 p-3 rounded-full">
+                    <i class="fa-solid fa-users text-xl"></i>
+                </div>
+            </div>
+
+            <!-- Status Card -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center justify-between transition hover:shadow-md h-full">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">Status Sistem</h2>
+                    <p class="text-lg font-semibold text-green-600 flex items-center gap-2" id="systemStatus">
+                        <span class="relative flex h-3 w-3">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                        </span>
+                        Sedia Digunakan
+                    </p>
+                </div>
+                <div class="bg-slate-100 text-slate-600 p-3 rounded-full">
+                    <i class="fa-solid fa-server text-xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
+            <div class="p-6 border-b border-slate-200 bg-slate-50/50">
+                <h2 class="text-lg font-semibold text-slate-800 mb-4"><i class="fa-solid fa-magnifying-glass text-blue-600 mr-2"></i> Enjin Carian Murid</h2>
+                
+                <div class="flex flex-col md:flex-row gap-4">
+                    <!-- Search Input -->
+                    <div class="relative flex-grow">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-search text-slate-400"></i>
+                        </div>
+                        <input type="text" id="searchInput" class="block w-full pl-10 pr-3 py-3 border border-slate-300 rounded-lg leading-5 bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm transition shadow-sm" placeholder="Taip Nama atau No. Kad Pengenalan murid...">
+                    </div>
+                    
+                    <!-- Class Filter Dropdown -->
+                    <div class="w-full md:w-64 relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-filter text-slate-400"></i>
+                        </div>
+                        <select id="classFilter" class="block w-full pl-10 pr-10 py-3 text-base border-slate-300 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm shadow-sm bg-white appearance-none cursor-pointer">
+                            <option value="NONE" selected>-- Sila Pilih Tapisan --</option>
+                            <option value="ALL">Semua Kelas (18 Kelas)</option>
+                            <optgroup label="Tahun 1">
+                                <option value="1A">1 ARIF (DLP)</option>
+                                <option value="1B">1 BESTARI</option>
+                                <option value="1P">1 PINTAR</option>
+                            </optgroup>
+                            <optgroup label="Tahun 2">
+                                <option value="2A">2 ARIF (DLP)</option>
+                                <option value="2B">2 BESTARI</option>
+                                <option value="2P">2 PINTAR</option>
+                            </optgroup>
+                            <optgroup label="Tahun 3">
+                                <option value="3A">3 ARIF (DLP)</option>
+                                <option value="3B">3 BESTARI</option>
+                                <option value="3P">3 PINTAR</option>
+                            </optgroup>
+                            <optgroup label="Tahun 4">
+                                <option value="4A">4 ARIF (DLP)</option>
+                                <option value="4B">4 BESTARI</option>
+                                <option value="4P">4 PINTAR</option>
+                            </optgroup>
+                            <optgroup label="Tahun 5">
+                                <option value="5A">5 ARIF (DLP)</option>
+                                <option value="5B">5 BESTARI</option>
+                                <option value="5P">5 PINTAR</option>
+                            </optgroup>
+                            <optgroup label="Tahun 6">
+                                <option value="6A">6 ARIF (DLP)</option>
+                                <option value="6B">6 BESTARI</option>
+                                <option value="6P">6 PINTAR</option>
+                            </optgroup>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none">
+                            <i class="fa-solid fa-chevron-down text-slate-400 text-sm"></i>
+                        </div>
+                    </div>
+                    
+                    <!-- AI Assistant Button -->
+                    <button id="btnTanyaAI" class="w-full md:w-auto bg-purple-600 hover:bg-purple-700 text-white px-4 py-3 rounded-lg font-medium shadow-sm transition flex items-center justify-center gap-2 whitespace-nowrap">
+                        <i class="fa-solid fa-sparkles"></i> Tanya AI
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-container overflow-x-auto relative">
+                <table class="min-w-full divide-y divide-slate-200">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider w-16">Bil</th>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Nama Murid</th>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">No. Pengenalan</th>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">ID DELIMa</th>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Kelas</th>
+                            <th scope="col" class="px-6 py-4 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Tindakan</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="bg-white divide-y divide-slate-200">
+                        <!-- Rows will be generated by JS -->
+                    </tbody>
+                </table>
+                
+                <!-- Loading State / No Results State -->
+                <div id="tableMessage" class="py-12 text-center flex flex-col items-center justify-center">
+                    <i class="fa-solid fa-users-viewfinder text-4xl text-slate-300 mb-3"></i>
+                    <p class="text-slate-500 text-sm font-medium">Sila pilih kelas atau taip carian untuk memaparkan senarai nama.</p>
+                </div>
+            </div>
+            
+            <div class="bg-slate-50 px-6 py-3 border-t border-slate-200 flex items-center justify-between">
+                <p class="text-sm text-slate-500" id="showingResultsText">Menunjukkan 0 hasil carian.</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-slate-800 text-slate-400 py-6 mt-auto relative">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm">
+            <p>&copy; 2026 Portal Carian Maklumat Murid. Dibina menggunakan HTML, Tailwind CSS & JavaScript.</p>
+        </div>
+    </footer>
+
+    <!-- Admin Password Modal -->
+    <div id="adminLoginModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm flex flex-col border border-slate-200 overflow-hidden transform scale-100 transition-transform">
+            <div class="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-lock text-slate-500"></i> Akses Pentadbir
+                </h3>
+                <button id="closeAdminModal" class="text-slate-400 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center transition">
+                    <i class="fa-solid fa-times"></i>
+                </button>
+            </div>
+            <div class="p-5 flex flex-col gap-4">
+                <p class="text-sm text-slate-500">Sila masukkan kata laluan untuk membuka tetapan sumber data portal.</p>
+                <div>
+                    <input type="password" id="adminPasswordInput" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" placeholder="Kata Laluan...">
+                    <p id="adminLoginError" class="text-red-500 text-xs mt-1 hidden font-medium"><i class="fa-solid fa-circle-exclamation"></i> Kata laluan tidak sah.</p>
+                </div>
+                <button id="btnVerifyAdmin" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg transition shadow-sm">
+                    Buka Akses
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toastNotification" class="fixed bottom-5 right-5 transform translate-y-20 opacity-0 transition-all duration-300 ease-in-out bg-slate-800 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50">
+        <i class="fa-solid fa-circle-check text-green-400"></i>
+        <span id="toastMessage">Tindakan berjaya.</span>
+    </div>
+
+    <!-- AI Chat Modal -->
+    <div id="aiModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col h-[600px] max-h-[85vh] border border-slate-200 overflow-hidden">
+            <!-- Modal Header -->
+            <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-gradient-to-r from-purple-50 to-white">
+                <h3 class="font-bold text-purple-800 flex items-center gap-2">
+                    <div class="bg-purple-100 p-1.5 rounded-lg text-purple-600"><i class="fa-solid fa-sparkles"></i></div>
+                    Pembantu AI Data
+                </h3>
+                <button id="closeAiModal" class="text-slate-400 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center transition">
+                    <i class="fa-solid fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- Chat History -->
+            <div id="aiChatHistory" class="flex-grow p-5 overflow-y-auto flex flex-col gap-4 bg-slate-50/50">
+                <div class="bg-white border border-slate-200 text-slate-700 p-4 rounded-2xl rounded-tl-sm self-start max-w-[85%] text-sm shadow-sm leading-relaxed">
+                    Hai Cikgu! 👋 Saya Pembantu AI yang dikuasakan oleh <strong>Gemini</strong>. <br><br>
+                    Cikgu boleh bertanyakan saya sebarang analisis mengenai data murid yang sedang terpapar di skrin sekarang. Contohnya:<br>
+                    <ul class="list-disc pl-5 mt-2 text-slate-500 font-medium">
+                        <li>"Berapa jumlah murid dalam senarai ini?"</li>
+                        <li>"Siapakah nama murid yang pertama?"</li>
+                        <li>"Adakah pelajar perempuan dalam rekod ini?"</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <!-- Chat Input Area -->
+            <div class="p-4 border-t border-slate-200 bg-white shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <div class="flex gap-2 relative">
+                    <input type="text" id="aiInput" class="flex-grow bg-slate-50 border border-slate-300 rounded-full pl-4 pr-12 py-3 text-sm focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition shadow-inner" placeholder="Tanya soalan analisis data di sini...">
+                    <button id="sendAiBtn" class="absolute right-1.5 top-1.5 bottom-1.5 bg-purple-600 hover:bg-purple-700 text-white w-10 rounded-full flex items-center justify-center transition shadow-sm">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA STATE ---
+        let allStudentsData = []; 
+        let filteredData = []; 
+
+        // MASUKKAN LINK GOOGLE SHEETS (CSV) CIKGU DI SINI:
+        const DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQswpMOr6ayLqvDmiJXY9OdR_PKyeAZkelDZvOvd9_TEPQydoMtbTA6_NUncLPi6EwWNBktMULt_fiO/pub?gid=2088977103&single=true&output=csv";
+
+        // DOM Elements
+        const tableBody = document.getElementById('tableBody');
+        const tableMessage = document.getElementById('tableMessage');
+        const searchInput = document.getElementById('searchInput');
+        const classFilter = document.getElementById('classFilter');
+        const totalStudentsCount = document.getElementById('totalStudentsCount');
+        const showingResultsText = document.getElementById('showingResultsText');
+        const csvFileInput = document.getElementById('csvFileInput');
+        const csvUrlInput = document.getElementById('csvUrlInput');
+        const btnLoadUrl = document.getElementById('btnLoadUrl');
+        const adminPanel = document.getElementById('adminPanel');
+        const btnLockAdmin = document.getElementById('btnLockAdmin');
+
+        // --- ADMIN SECURITY LOGIC ---
+        const secretTrigger = document.getElementById('versionBadge'); // Kini lencana Versi 1.0 adalah trigger rahsia
+        const adminLoginModal = document.getElementById('adminLoginModal');
+        const closeAdminModal = document.getElementById('closeAdminModal');
+        const adminPasswordInput = document.getElementById('adminPasswordInput');
+        const btnVerifyAdmin = document.getElementById('btnVerifyAdmin');
+        const adminLoginError = document.getElementById('adminLoginError');
+
+        let clickCount = 0;
+        let clickTimer;
+
+        // Trigger when hidden icon clicked 5 times
+        secretTrigger.addEventListener('click', () => {
+            clickCount++;
+            clearTimeout(clickTimer); // Stop the reset timer
+            
+            if (clickCount >= 5) {
+                adminLoginModal.classList.remove('hidden');
+                adminPasswordInput.value = '';
+                adminLoginError.classList.add('hidden');
+                setTimeout(() => adminPasswordInput.focus(), 100);
+                clickCount = 0; // Reset
+            } else {
+                // If they don't click again within 2 seconds, reset the count
+                clickTimer = setTimeout(() => {
+                    clickCount = 0;
+                }, 2000); 
+            }
+        });
+
+        // Close Admin Modal
+        closeAdminModal.addEventListener('click', () => {
+            adminLoginModal.classList.add('hidden');
+        });
+
+        // Verify Password Function
+        function verifyAdminPassword() {
+            if (adminPasswordInput.value === 'cikgu123') {
+                adminLoginModal.classList.add('hidden');
+                adminPanel.classList.remove('hidden');
+                showToast("Berjaya: Panel Sumber Data dibuka!");
+                
+                // Gunakan sessionStorage supaya panel terbuka selagi cikgu tak tutup browser
+                sessionStorage.setItem('adminUnlocked_SKTBM', 'true');
+            } else {
+                adminLoginError.classList.remove('hidden');
+            }
+        }
+
+        btnVerifyAdmin.addEventListener('click', verifyAdminPassword);
+        adminPasswordInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') verifyAdminPassword();
+        });
+
+        // Lock Admin Function
+        btnLockAdmin.addEventListener('click', () => {
+            adminPanel.classList.add('hidden');
+            sessionStorage.removeItem('adminUnlocked_SKTBM');
+            showToast("Panel Pentadbir telah dikunci semula.");
+        });
+
+        // --- SMART DATA FETCHER ---
+        function getFlexValue(student, keysToTry) {
+            const studentKeys = Object.keys(student);
+            for (let key of studentKeys) {
+                if (keysToTry.includes(key.toUpperCase().trim())) {
+                    return student[key];
+                }
+            }
+            return '';
+        }
+
+        function renderTable(dataToRender) {
+            tableBody.innerHTML = ''; 
+            
+            if (dataToRender.length === 0) {
+                tableMessage.style.display = 'flex';
+                // Jika carian kosong atau kelas belum dipilih
+                if (classFilter.value === 'NONE' && searchInput.value.trim() === '') {
+                    tableMessage.innerHTML = `
+                        <i class="fa-solid fa-users-viewfinder text-4xl text-slate-300 mb-3"></i>
+                        <p class="text-slate-500 text-sm font-medium">Sila pilih kelas atau taip carian untuk memaparkan senarai nama.</p>`;
+                } else {
+                    tableMessage.innerHTML = `
+                        <i class="fa-solid fa-magnifying-glass text-4xl text-slate-300 mb-3"></i>
+                        <p class="text-slate-500 text-sm">Tiada rekod dijumpai untuk carian/tapisan ini.</p>`;
+                }
+                showingResultsText.textContent = `Menunjukkan 0 hasil carian.`;
+                return;
+            }
+
+            tableMessage.style.display = 'none';
+            let html = '';
+
+            dataToRender.forEach((student, index) => {
+                const idDelima = getFlexValue(student, ['ID DELIMA', 'DELIMA', 'EMAIL', 'EMEL']) || '-';
+                const nama = getFlexValue(student, ['NAMA', 'NAMA MURID', 'NAME']) || '-';
+                const kp = getFlexValue(student, ['NO. PENGENALAN', 'NO PENGENALAN', 'NO KP', 'NO K/P', 'IC', 'MYKAD']) || '-';
+                const kelas = getFlexValue(student, ['NAMA KELAS', 'KELAS', 'CLASS', 'TAHUN']) || '-';
+                
+                html += `
+                    <tr class="hover:bg-blue-50 transition duration-150">
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500">${index + 1}</td>
+                        <td class="px-6 py-4 text-sm font-medium text-slate-900">${nama}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500">${kp}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                                ${idDelima}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
+                            <span class="bg-slate-100 text-slate-700 py-1 px-2 rounded-md font-medium text-xs">${kelas}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-center text-sm font-medium">
+                            <div class="flex justify-center gap-2">
+                                <button onclick="copyToClipboard('${nama.replace(/'/g, "\\'")}', 'Nama')" class="text-blue-600 hover:text-white bg-blue-50 hover:bg-blue-600 px-2 py-1.5 rounded text-xs transition border border-blue-200 hover:border-blue-600 shadow-sm" title="Salin Nama">
+                                    <i class="fa-regular fa-user md:hidden"></i><span class="hidden md:inline">Nama</span>
+                                </button>
+                                <button onclick="copyToClipboard('${kp}', 'No. K/P')" class="text-emerald-600 hover:text-white bg-emerald-50 hover:bg-emerald-600 px-2 py-1.5 rounded text-xs transition border border-emerald-200 hover:border-emerald-600 shadow-sm" title="Salin IC">
+                                    <i class="fa-regular fa-id-card md:hidden"></i><span class="hidden md:inline">IC</span>
+                                </button>
+                                <button onclick="copyToClipboard('${idDelima}', 'ID DELIMa')" class="text-purple-600 hover:text-white bg-purple-50 hover:bg-purple-600 px-2 py-1.5 rounded text-xs transition border border-purple-200 hover:border-purple-600 shadow-sm" title="Salin ID DELIMa">
+                                    <i class="fa-solid fa-at md:hidden"></i><span class="hidden md:inline">ID</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            tableBody.innerHTML = html;
+            showingResultsText.textContent = `Menunjukkan ${dataToRender.length} murid.`;
+        }
+
+        function filterData() {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            const selectedClass = classFilter.value;
+
+            // Hide table on empty filter
+            if (selectedClass === 'NONE' && searchTerm === '') {
+                renderTable([]);
+                return;
+            }
+
+            filteredData = allStudentsData.filter(student => {
+                const nama = getFlexValue(student, ['NAMA', 'NAMA MURID', 'NAME']).toLowerCase();
+                const kp = getFlexValue(student, ['NO. PENGENALAN', 'NO PENGENALAN', 'NO KP', 'NO K/P', 'IC', 'MYKAD']).toLowerCase();
+                const studentClassRaw = getFlexValue(student, ['NAMA KELAS', 'KELAS', 'CLASS', 'TAHUN']);
+                
+                // Buang jarak/space untuk elak ralat
+                let studentClass = studentClassRaw.replace(/\s+/g, '').toUpperCase();
+                
+                // Penterjemah Pintar: Tukar nama penuh ke kod asas (1A, 1B, 1P) tak kira apa ejaan di Sheets
+                if (studentClass.includes('ARIF')) studentClass = studentClass.charAt(0) + 'A';
+                if (studentClass.includes('BESTARI')) studentClass = studentClass.charAt(0) + 'B';
+                if (studentClass.includes('PINTAR')) studentClass = studentClass.charAt(0) + 'P';
+
+                const matchesSearch = nama.includes(searchTerm) || kp.includes(searchTerm);
+                const matchesClass = (selectedClass === 'ALL' || selectedClass === 'NONE') || studentClass === selectedClass;
+
+                return matchesSearch && matchesClass;
+            });
+
+            renderTable(filteredData);
+        }
+
+        function copyToClipboard(text, typeName = 'Maklumat') {
+            if (!text || text === '-') return;
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast(`${typeName} disalin: ${text}`);
+            } catch (err) {
+                console.error('Failed to copy', err);
+            }
+            document.body.removeChild(textArea);
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toastNotification');
+            const msgElement = document.getElementById('toastMessage');
+            msgElement.textContent = message;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        btnLoadUrl.addEventListener('click', function() {
+            const url = csvUrlInput.value.trim();
+            
+            if (!url) {
+                showToast("Sila masukkan pautan (link) Google Sheets terlebih dahulu.");
+                return;
+            }
+
+            tableBody.innerHTML = '';
+            tableMessage.style.display = 'flex';
+            tableMessage.innerHTML = `<div class="loader mb-3"></div><p class="text-blue-500 font-medium">Menarik data 'Live' dari pelayan...</p>`;
+
+            Papa.parse(url, {
+                download: true,
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    allStudentsData = results.data;
+                    totalStudentsCount.textContent = allStudentsData.length;
+                    
+                    filterData(); 
+                    showToast("Data berjaya disegerakkan (Sync)!");
+                    localStorage.setItem('liveCsvUrl_SKTBM', url);
+                },
+                error: function(err) {
+                    tableMessage.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-4xl text-red-400 mb-3"></i><p class="text-red-500">Gagal menarik data. Pastikan pautan adalah format CSV yang betul.</p>`;
+                    showToast("Ralat: Gagal menarik data dari pautan.");
+                }
+            });
+        });
+
+        searchInput.addEventListener('input', filterData);
+        classFilter.addEventListener('change', filterData);
+
+        csvFileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            tableBody.innerHTML = '';
+            tableMessage.style.display = 'flex';
+            tableMessage.innerHTML = `<div class="loader mb-3"></div><p class="text-blue-500 font-medium">Memproses data CSV...</p>`;
+
+            Papa.parse(file, {
+                header: true,      
+                skipEmptyLines: true,
+                complete: function(results) {
+                    allStudentsData = results.data;
+                    totalStudentsCount.textContent = allStudentsData.length;
+                    filterData(); 
+                    showToast("Data berjaya dimuat naik!");
+                    csvFileInput.value = '';
+                },
+                error: function(err) {
+                    tableMessage.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-4xl text-red-400 mb-3"></i><p class="text-red-500">Ralat memproses fail. Sila cuba lagi.</p>`;
+                }
+            });
+        });
+
+        // Initialize on load
+        window.onload = () => {
+            // Check if admin panel was left unlocked in this session
+            if (sessionStorage.getItem('adminUnlocked_SKTBM') === 'true') {
+                adminPanel.classList.remove('hidden');
+            }
+
+            // Automatik connect tanpa perlu Admin klik manual
+            const savedUrl = localStorage.getItem('liveCsvUrl_SKTBM') || DEFAULT_CSV_URL;
+            if (savedUrl && savedUrl !== "MASUKKAN_LINK_CSV_CIKGU_DI_SINI") {
+                csvUrlInput.value = savedUrl;
+                btnLoadUrl.click();
+            } else {
+                // Mesej jika link CSV belum dimasukkan
+                tableMessage.style.display = 'flex';
+                tableMessage.innerHTML = `<i class="fa-solid fa-link-slash text-4xl text-slate-300 mb-3"></i><p class="text-slate-500 text-sm font-medium">Sistem sedia digunakan. Menunggu pautan (link) data dari pentadbir.</p>`;
+            }
+        };
+
+        const aiModal = document.getElementById('aiModal');
+        const btnTanyaAI = document.getElementById('btnTanyaAI');
+        const closeAiModal = document.getElementById('closeAiModal');
+        const aiInput = document.getElementById('aiInput');
+        const sendAiBtn = document.getElementById('sendAiBtn');
+        const aiChatHistory = document.getElementById('aiChatHistory');
+
+        btnTanyaAI.addEventListener('click', () => {
+            aiModal.classList.remove('hidden');
+            aiInput.focus();
+        });
+        
+        closeAiModal.addEventListener('click', () => {
+            aiModal.classList.add('hidden');
+        });
+
+        async function askGemini(question) {
+            appendMessage(question, 'user');
+            aiInput.value = '';
+
+            const loadingId = appendLoading();
+
+            try {
+                let dataContext = filteredData.length > 0 ? filteredData : allStudentsData;
+                if (dataContext.length > 500) dataContext = dataContext.slice(0, 500);
+
+                const systemPrompt = `Anda adalah Pembantu AI pintar untuk sistem pengurusan data sekolah.
+Tugas anda: Membantu guru menganalisis dan memahami senarai nama murid.
+Anda akan diberikan rekod data murid dalam format array JSON.
+Sila jawab soalan guru berdasarkan rekod data tersebut. Syarat jawapan:
+1. Tepat dan sahih berdasarkan data yang diberikan.
+2. Ringkas, padat dan mesra (panggil pengguna dengan gelaran 'Cikgu').
+3. Menggunakan Bahasa Melayu sepenuhnya.`;
+
+                const userPrompt = `Soalan Cikgu: ${question}\n\nData Murid Semasa:\n${JSON.stringify(dataContext)}`;
+
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userPrompt }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                removeLoading(loadingId);
+                
+                if (result.candidates && result.candidates[0] && result.candidates[0].content) {
+                    const reply = result.candidates[0].content.parts[0].text;
+                    appendMessage(reply, 'ai');
+                } else {
+                    appendMessage("Maaf Cikgu, saya gagal memproses format jawapan ketika ini.", 'error');
+                }
+
+            } catch (err) {
+                removeLoading(loadingId);
+                appendMessage("Terdapat ralat teknikal atau tiada respons API. Sila cuba lagi.", 'error');
+            }
+        }
+
+        function appendMessage(text, sender) {
+            const div = document.createElement('div');
+            let formattedText = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            formattedText = formattedText.replace(/\n/g, '<br>');
+
+            if (sender === 'user') {
+                div.className = "bg-purple-600 text-white p-3 px-4 rounded-2xl rounded-tr-sm self-end max-w-[85%] text-sm shadow-sm";
+                div.textContent = text;
+            } else if (sender === 'ai') {
+                div.className = "bg-white border border-slate-200 text-slate-800 p-4 rounded-2xl rounded-tl-sm self-start max-w-[90%] text-sm shadow-sm leading-relaxed";
+                div.innerHTML = formattedText; 
+            } else {
+                div.className = "bg-red-50 text-red-600 border border-red-200 p-3 px-4 rounded-2xl rounded-tl-sm self-start max-w-[85%] text-sm shadow-sm";
+                div.textContent = text;
+            }
+            
+            aiChatHistory.appendChild(div);
+            aiChatHistory.scrollTop = aiChatHistory.scrollHeight;
+        }
+
+        function appendLoading() {
+            const div = document.createElement('div');
+            const id = 'load-' + Date.now();
+            div.id = id;
+            div.className = "bg-white border border-slate-200 p-3 px-4 rounded-2xl rounded-tl-sm self-start text-sm shadow-sm flex items-center gap-3 text-slate-500 font-medium";
+            div.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-purple-600 text-lg"></i> Menganalisis data...`;
+            aiChatHistory.appendChild(div);
+            aiChatHistory.scrollTop = aiChatHistory.scrollHeight;
+            return id;
+        }
+
+        function removeLoading(id) {
+             const el = document.getElementById(id);
+             if (el) el.remove();
+        }
+
+        sendAiBtn.addEventListener('click', () => {
+            if(aiInput.value.trim()) askGemini(aiInput.value.trim());
+        });
+        
+        aiInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && aiInput.value.trim()) askGemini(aiInput.value.trim());
+        });
+
+    </script>
+</body>
+</html>
